@@ -56,6 +56,23 @@ Everything can be changed later under **Settings**.
 - If nothing matches, the status line lists recent mail from ARRL so you can see
   which subject to add.
 
+## DX Hunter link
+
+[DX Hunter](https://github.com/jnunham/dxhunter) can use the stations from your latest
+bulletin to tag their spots as **DXpeditions**, so they stand out and aren't hidden when
+they operate off the usual frequencies (Fox/Hound on 14.090, say).
+
+1. Here, open **Settings › DX Hunter link** and copy the address and key.
+2. In DX Hunter, open **Station settings › DXpedition list** and paste them.
+
+DX Hunter then reads `GET /api/dxpeditions` (with `Authorization: Bearer <key>`) a few
+times a day. It gets each station's call, DXCC entity, activity dates and whether it's a
+new one, a QSL you still need, a slot, or one you have. Stations whose dates have passed
+are left out. The key only allows reading that list; **New key** replaces it at once.
+
+The list is saved each time a bulletin is checked. If you installed before this feature,
+the next inbox check fills it in from your newest bulletin without sending an email.
+
 ## How your details are protected
 
 - Settings are kept in `/data/config.json` on the container's own Docker volume,
@@ -116,6 +133,7 @@ Any setting can also be given as an environment variable in `docker-compose.yml`
 | `MAIL_CHECK_HOURS`, `MAIL_FOLDER`, `MAIL_SUBJECT`, `MAIL_FROM_FILTER` | When and where to look (defaults: 4, All Mail, `ARLD, DX Bulletin, DX News`) |
 | `MAIL_BAND`, `MAIL_MODE`, `MAIL_NOTIFY_NONE`, `PUBLIC_URL` | Alert options |
 | `MAIL_MAX_AGE_DAYS` | Never alert on a bulletin older than this (default 10) |
+| `FEED_KEY` | Fix the DX Hunter link key instead of using a generated one |
 | `MAIL_IMAP_HOST`, `MAIL_SMTP_HOST` | For providers other than Gmail (IMAP SSL 993, SMTP SSL 465) |
 | `LOOKUP_DELAY`, `CACHE_MINUTES`, `MAX_CALLS`, `PORT`, `COOKIE_SECURE` | Server tuning |
 

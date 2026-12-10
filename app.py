@@ -254,6 +254,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/healthz":
             return self._json(200, {"ok": True})
 
+        if path == "/api/dxpeditions":
+            return self._dxpeditions()
+
         has_admin = settings.has_admin()
         authed = self._authed()
         if path in ("/", "/index.html"):
@@ -299,7 +302,27 @@ class Handler(BaseHTTPRequestHandler):
             })
         if path == "/api/settings":
             return self._json(200, {"values": settings.masked(), "env_locked": settings.env_locked()})
+        if path == "/api/feed":
+            return self._json(200, {"key": settings.feed_key(), "path": "/api/dxpeditions",
+                                    "env_locked": bool(os.environ.get("FEED_KEY", "").strip())})
         self._json(404, {"error": "not found"})
+
+    def _dxpeditions(self):
+        """Read-only list of stations from the latest bulletin, for DX Hunter.
+        Needs "Authorization: Bearer <feed key>" (Settings › DX Hunter link)."""
+        ip = self._ip()
+        if settings.throttled(ip):
+            return self._json(429, {"error": "Too many attempts. Wait a few minutes and try again."})
+        auth = self.headers.get("Authorization", "")
+        given = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not settings.check_feed_key(given):
+            settings.record_failure(ip)
+            return self._json(401, {"error": "Wrong or missing feed key."})
+        latest = mailwatch.load_state(mailwatch.config()).get("latest") or {}
+        return self._json(200, {
+            "bulletin": latest.get("bulletin"), "date": latest.get("date"), "checked": latest.get("checked"),
+            "stations": mailwatch.current_stations(latest),
+        })
 
     # -- POST ---------------------------------------------------------------
     def do_POST(self):
@@ -334,6 +357,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(202, {"started": True})
         if path == "/api/settings":
             return self._save_settings(body, initial=False)
+        if path == "/api/feed/new":
+            if os.environ.get("FEED_KEY", "").strip():
+                return self._json(400, {"error": "The feed key is set by FEED_KEY in docker-compose.yml."})
+            return self._json(200, {"key": settings.new_feed_key()})
         if path == "/api/logout":
             return self._json(200, {"ok": True}, cookie=("", 0))
         self._json(404, {"error": "not found"})

@@ -217,6 +217,41 @@ def _session_secret():
 
 
 # ---------------------------------------------------------------------------
+# DXpedition feed key (read-only access for DX Hunter)
+# ---------------------------------------------------------------------------
+
+def feed_key():
+    """The key other apps (DX Hunter) use to read /api/dxpeditions.
+
+    Made on first use and kept in config.json. It only allows reading the
+    list of stations from the latest bulletin, nothing else. FEED_KEY in the
+    environment overrides it.
+    """
+    env = os.environ.get("FEED_KEY", "").strip()
+    if env:
+        return env
+    with _lock:
+        data = _read()
+        if not data.get("feed_key"):
+            data["feed_key"] = secrets.token_urlsafe(24)
+            _write(data)
+        return data["feed_key"]
+
+
+def new_feed_key():
+    """Replace the feed key (the old one stops working at once)."""
+    with _lock:
+        data = _read()
+        data["feed_key"] = secrets.token_urlsafe(24)
+        _write(data)
+        return data["feed_key"]
+
+
+def check_feed_key(given):
+    return bool(given) and hmac.compare_digest(given.encode(), feed_key().encode())
+
+
+# ---------------------------------------------------------------------------
 # Sessions (signed cookie, no server-side storage)
 # ---------------------------------------------------------------------------
 

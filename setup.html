@@ -185,6 +185,27 @@
     </div>
   </section>
 
+  <!-- DX Hunter link (settings only) -->
+  <section class="card" id="feedCard" hidden>
+    <h2>DX Hunter link <span class="lock">(optional)</span></h2>
+    <p class="lead">Lets <b>DX Hunter</b> tag spots of the stations in your latest bulletin as DXpeditions, so they
+      stand out and aren't hidden when they operate off the usual frequencies. In DX Hunter, open
+      <b>Station settings › DXpedition list</b> and paste the address and key below. The key only allows
+      reading that list, nothing else.</p>
+    <div class="grid">
+      <label class="f">Address
+        <input type="text" id="feedUrl" readonly></label>
+      <label class="f">Key
+        <div class="row">
+          <input type="password" id="feedKey" readonly style="flex:1">
+          <button class="btn" type="button" id="feedShow">Show</button>
+          <button class="btn" type="button" id="feedCopy">Copy</button>
+          <button class="btn" type="button" id="feedNew">New key</button>
+        </div></label>
+      <span class="result" id="feedResult" hidden></span>
+    </div>
+  </section>
+
   <section class="card">
     <div class="savebar">
       <button class="btn primary" type="button" id="save">Finish setup</button>
@@ -287,6 +308,30 @@
 
   $("logout").onclick = async () => { await post("/api/logout", {}); location.href = "/login"; };
 
+  async function loadFeed() {
+    const r = await fetch("/api/feed");
+    if (!r.ok) return;
+    const f = await r.json();
+    $("feedCard").hidden = false;
+    $("feedUrl").value = location.origin + f.path;
+    $("feedKey").value = f.key;
+    $("feedNew").disabled = f.env_locked;
+  }
+  $("feedShow").onclick = () => {
+    const k = $("feedKey"); k.type = k.type === "password" ? "text" : "password";
+    $("feedShow").textContent = k.type === "password" ? "Show" : "Hide";
+  };
+  $("feedCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText($("feedKey").value); show($("feedResult"), true, "Key copied."); }
+    catch { $("feedKey").type = "text"; $("feedKey").select(); show($("feedResult"), true, "Select the key and copy it."); }
+  };
+  $("feedNew").onclick = async () => {
+    if (!confirm("Make a new key? DX Hunter stops getting the list until you paste the new key there.")) return;
+    const r = await post("/api/feed/new", {});
+    if (r.key) { $("feedKey").value = r.key; show($("feedResult"), true, "New key made. Paste it into DX Hunter."); }
+    else show($("feedResult"), false, r.error || "Couldn't make a new key.");
+  };
+
   async function load() {
     const st = await fetch("/api/state").then((r) => r.json());
     first = !st.setup_done;
@@ -320,6 +365,7 @@
       $(k).placeholder = v[k].set ? `${v[k].hint} (leave blank to keep)` : "";
     }
     if ($("mail_to").value === $("mail_user").value) $("mail_to").value = "";
+    loadFeed();
     $("mailOn").checked = !!v.mail_user; syncMail();
     for (const k of locked) {
       const el = $(k); if (el) el.disabled = true;
