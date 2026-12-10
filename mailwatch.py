@@ -416,6 +416,44 @@ def _short_date(d):
         return d or "?"
 
 
+def dxpedition_list(subject, date, result, today=None):
+    """What /api/dxpeditions serves: one entry per station in a checked
+    bulletin, with its DXCC entity, activity dates and need."""
+    today = today or dt.date.today()
+    stations = []
+    for row in result["entities"]:
+        for call in row["callsigns"].split():
+            stations.append({
+                "call": call, "dxcc": row["dxcc"], "dxcc_id": row["dxcc_id"],
+                "start": row["start"], "end": row["end"], "kind": row["kind"],
+            })
+    return {"bulletin": subject, "date": date,
+            "checked": dt.datetime.now().isoformat(timespec="seconds"),
+            "stations": stations}
+
+
+def current_stations(latest, today=None):
+    """The stations from the stored list that haven't finished yet (no end
+    date counts as still going, as in the alerts)."""
+    today = (today or dt.date.today()).isoformat()
+    return [s for s in (latest or {}).get("stations", []) if not s.get("end") or s["end"] >= today]
+
+
+def remember_latest(wl, cfg, state, log=print):
+    """Fill in the stored list from the newest bulletin without sending
+    anything: for installs from before the list existed, so DX Hunter has
+    data before the next bulletin arrives."""
+    found = fetch_bulletins(cfg, state, resend=True)
+    for mid, subj, date, text in found["new"]:
+        calls = {c: v for c, v in dxcheck.extract_calls(text).items() if not v["manager"]}
+        if not calls:
+            return
+        ref = dxcheck.bulletin_date(text) or _when(date).date()
+        result = dxcheck.check_calls(calls, wl, band=cfg["band"], mode=cfg["mode"], ref_date=ref)
+        state["latest"] = dxpedition_list(subj, date, result)
+        log(f"[mail] DXpedition list filled in from {subj}")
+
+
 def run_once(wl, cfg=None, dry_run=False, resend=False, web_url=None, log=print):
     """Check the mailbox once. Returns a human-readable summary (also kept in STATUS)."""
     cfg = cfg or config()
@@ -439,6 +477,8 @@ def run_once(wl, cfg=None, dry_run=False, resend=False, web_url=None, log=print)
             msg = (f"Newest bulletin “{subj}” ({_short_date(date)}) is more than "
                    f"{cfg['max_age_days']} days old, so no alert was sent.")
         elif not found["new"]:
+            if found["matched"] and "latest" not in state and not dry_run:
+                remember_latest(wl, cfg, state, log=log)
             if found["matched"]:
                 subj, date = found["seen"][-1]
                 msg = (f"No new bulletins. Latest: “{subj}” ({_short_date(date)}), already handled. "
@@ -463,6 +503,8 @@ def run_once(wl, cfg=None, dry_run=False, resend=False, web_url=None, log=print)
                     continue
                 ref = dxcheck.bulletin_date(text) or _when(date).date()
                 result = dxcheck.check_calls(calls, wl, band=cfg["band"], mode=cfg["mode"], ref_date=ref)
+                if not dry_run:
+                    state["latest"] = dxpedition_list(subj, date, result)
                 m_subj, m_text, m_html, n_needed = build_alert(subj, result, cfg["band"], cfg["mode"], web_url)
                 if n_needed or cfg["notify_none"] or resend:
                     if dry_run:
